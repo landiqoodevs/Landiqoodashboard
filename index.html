@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>Dashboard | Landiqoo</title>
+<link rel="icon" type="image/png" href="../assets/logo-mark.png"><link rel="stylesheet" href="dashboard.css"></head>
+<body>
+<div id="boot" class="center"><p role="status">Loading…</p></div>
+<main id="login" class="center" hidden><form id="lf" class="lcard" novalidate>
+ <img src="../assets/logo-mark.png" alt="" width="44" height="44"><h1>Landiqoo Dashboard</h1><p class="muted" id="lmode"></p>
+ <div id="lcreds"><label>Email<input id="le" type="email" autocomplete="username"></label><label>Password<input id="lp" type="password" autocomplete="current-password"></label></div>
+ <p class="err" id="lerr" role="alert"></p><button class="btn pri" type="submit" id="lbtn">Sign in</button></form></main>
+<div id="app" hidden>
+ <header class="top"><div class="wrapx tb"><a class="brand" href="#"><img src="../assets/logo-mark.png" alt="" width="30" height="30"><b>Landi<span>qoo</span></b><small>Dashboard</small></a>
+  <nav class="tabs" aria-label="Sections"><button data-v="overview" aria-current="page">Overview</button><button data-v="projects">Projects</button><button data-v="settings">Settings</button></nav>
+  <div class="tr"><span class="badge" id="modeBadge"></span><button class="btn ghost sm" id="out" type="button">Sign out</button></div></div></header>
+ <main class="wrapx" id="views">
+  <section id="v-overview"></section><section id="v-projects" hidden></section><section id="v-settings" hidden></section>
+ </main>
+</div>
+<dialog id="dEdit" aria-labelledby="et"></dialog><dialog id="dDel" aria-labelledby="dt"></dialog><dialog id="dView" aria-label="Handoff preview"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="../js/config.js"></script><script src="../js/handoff-view.js"></script><script src="store.js"></script><script src="app.js"></script>
+</body></html>
