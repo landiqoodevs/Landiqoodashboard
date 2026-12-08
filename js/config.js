@@ -6,7 +6,7 @@
 
 /* Landiqoo shared settings */
 const LQ = {
-  endpoint: "https://cloud.appwrite.io/v1",
+  endpoint:"https://sgp.cloud.appwrite.io/v1",
   projectId: "6b178c64002c8707e805",
   databaseId: "landiqoo-db",
 
