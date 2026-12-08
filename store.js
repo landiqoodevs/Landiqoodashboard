@@ -6,9 +6,9 @@ const PROJECT_TYPES=["Business Landing Page","Personal Website","Portfolio Websi
 const rid=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,n)};
 const defaultChecklist=()=>["Live URL loads over HTTPS","Checked on phone, tablet and desktop","Forms and links tested","Content and contact details confirmed by the client","Client approved the final version","Hosting and domain access handed over (if applicable)"].map(t=>({t,done:false}));
 const blankProject=()=>({name:"",client:"",clientEmail:"",type:PROJECT_TYPES[0],status:"Enquiry",progress:0,start:"",due:"",liveUrl:"",repoUrl:"",notes:"",checklist:defaultChecklist(),delivery:null,
- portfolio:{show:false,key:"",tag:"Client project",category:"",description:"",note:"",order:99},createdAt:new Date().toISOString()});
+ portfolio:{show:false,key:"",tag:"Client project",category:"",description:"",note:"",order:99,imageUrl:"",imageAuto:true},createdAt:new Date().toISOString()});
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"project";
-const pubData=p=>({key:p.portfolio.key||slug(p.name),title:p.name,tag:p.portfolio.tag,category:p.portfolio.category||"Website project",description:p.portfolio.description,note:p.portfolio.note,liveUrl:p.liveUrl||"",order:p.portfolio.order||99});
+const pubData=p=>({key:p.portfolio.key||slug(p.name),title:p.name,tag:p.portfolio.tag,category:p.portfolio.category||"Website project",description:p.portfolio.description,note:p.portfolio.note,liveUrl:p.liveUrl||"",order:p.portfolio.order||99,imageUrl:/^https:\/\//i.test(p.portfolio.imageUrl||"")?p.portfolio.imageUrl:""});
 const MAX_DATA=19000;
 
 /* ---------- Local demo backend ---------- */

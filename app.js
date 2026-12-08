@@ -7,11 +7,24 @@ const daysTo=d=>d?Math.ceil((new Date(d+"T23:59:59")-new Date())/864e5):null;
 const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 let projects=[],view="overview",flt="All",qry="";
 const pageUrl=p=>new URL(p,location.href).href;
-const handoffUrl=t=>new URL("../handoff.html?t="+t,location.href).href;
+/* Card images: a screenshot of the live website, fetched once from Microlink when you add the link, then stored as an image address. Visitors never trigger a capture. */
+const mlKey=()=>{try{return localStorage.getItem("lq-mlkey")||""}catch(e){return""}};
+async function fetchShot(url){
+ const q=new URLSearchParams({url,screenshot:"true",meta:"false"}),key=mlKey(),ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),30000);
+ try{const r=await fetch("https://api.microlink.io/?"+q,{headers:key?{"x-api-key":key}:{},signal:ctl.signal});
+  const j=await r.json().catch(()=>({}));
+  if(j.status==="success"&&j.data&&j.data.screenshot&&/^https:\/\//.test(j.data.screenshot.url||""))return j.data.screenshot.url;
+  throw new Error(j.message||(r.status===429?"the free daily limit was reached":"no screenshot was returned"))}
+ catch(e){throw new Error(e.name==="AbortError"?"the request timed out":e.message)}finally{clearTimeout(to)}}
+const download=(name,text,type="application/json")=>{const a=h("a",{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove()};
+const handoffUrl=t=>(LQ.siteUrl?LQ.siteUrl.replace(/\/?$/,"/")+"handoff.html":new URL("../handoff.html",location.href).href)+"?t="+t;
 
 /* ---------- boot + login ---------- */
+const demoOK=()=>!!LQ.allowDemo||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)||new URLSearchParams(location.search).has("demo");
 async function boot(){
- const local=Store.mode==="local";$("#lmode").textContent=local?"Local demo mode: your data stays in this browser only. Connect Appwrite to make it real.":"Sign in with your admin account.";
+ const local=Store.mode==="local";
+ if(local&&!demoOK()){$("#boot").hidden=true;$("#login").hidden=false;$("#lcreds").hidden=true;$("#lbtn").hidden=true;$("#lerr").textContent="";$("#lmode").textContent="This dashboard is not connected to its database yet. Follow appwrite/SETUP.md, then fill in js/config.js.";return}
+$("#lmode").textContent=local?"Local demo mode: your data stays in this browser only. Connect Appwrite to make it real.":"Sign in with your admin account.";
  $("#lcreds").hidden=local;$("#lbtn").textContent=local?"Open demo dashboard":"Sign in";
  let u=null;try{u=await Store.init()}catch(e){}
  $("#boot").hidden=true;if(u)return enter(u);$("#login").hidden=false}
@@ -68,24 +81,38 @@ function openEditor(p){const d=$("#dEdit"),isNew=!p.id;p.portfolio=p.portfolio||
  const prog=h("input",{type:"range",min:0,max:100,step:5,value:p.progress,id:"f-progress","aria-label":"Progress"});const pv=h("output",{},p.progress+"%");prog.addEventListener("input",()=>pv.textContent=prog.value+"%");
  const st=sel("Status","status",STATUSES);st.querySelector("select").addEventListener("change",e=>{if(e.target.value==="Delivered"){prog.value=100;pv.textContent="100%"}});
  const show=h("input",{type:"checkbox",id:"pf-show",checked:!!p.portfolio.show});
+ let imgAuto=p.portfolio.imageAuto!==false,seq=0;p.portfolio.imageUrl=p.portfolio.imageUrl||"";
+ const imgIn=h("input",{type:"url",id:"pf-imageUrl",value:p.portfolio.imageUrl,placeholder:"https://… fetched automatically, or paste your own"});
+ const imgSt=h("p",{class:"note",role:"status"},"");const thumb=h("div",{class:"thumb"});
+ const drawThumb=()=>{thumb.replaceChildren();const u=imgIn.value.trim();if(/^https:\/\//i.test(u)){const i=h("img",{src:u,alt:"Card image preview"});i.addEventListener("error",()=>thumb.replaceChildren(h("span",{class:"muted"},"Preview unavailable")));thumb.append(i)}else thumb.append(h("span",{class:"muted"},"No image yet"))};
+ async function grab(){const el=document.getElementById("f-liveUrl"),u=el?el.value.trim():p.liveUrl;if(!okUrl(u)){imgSt.textContent="Add the live website link first (it must start with http:// or https://).";return}
+  const my=++seq;imgSt.textContent="Fetching a screenshot of the live website… this can take up to 30 seconds.";
+  try{const s=await fetchShot(u);if(my!==seq)return;imgIn.value=s;imgAuto=true;drawThumb();imgSt.textContent="Card image fetched from the live website."}
+  catch(e){if(my!==seq)return;imgSt.textContent="Could not fetch an image: "+e.message+". You can paste an image link instead, or add a free Microlink key in Settings."}}
+ imgIn.addEventListener("input",()=>{imgAuto=false;seq++;drawThumb()});
+ const imgBlock=h("div",{class:"full"},h("p",{class:"lbl"},"Card image"),h("div",{class:"imgbox"},thumb,h("div",{class:"imgctl"},h("label",{},"Image link",imgIn),h("div",{class:"row"},h("button",{class:"btn sm",type:"button",onclick:grab},"Fetch from live website"),h("button",{class:"btn sm ghost",type:"button",onclick:()=>{imgIn.value="";imgAuto=true;seq++;drawThumb();imgSt.textContent="Image removed."}},"Remove")),imgSt)));
+ drawThumb();
  const err=h("p",{class:"err",role:"alert"});
  const form=h("form",{novalidate:true},
   h("div",{class:"dh"},h("h2",{id:"et"},isNew?"New project":"Edit project"),h("button",{class:"x",type:"button","data-close":true,"aria-label":"Close"},"✕")),
   h("div",{class:"db"},
    h("div",{class:"grid2"},f("Project name *","name"),sel("Type","type",PROJECT_TYPES),f("Client name","client"),f("Client email","clientEmail","email"),st,h("label",{},"Progress",h("div",{class:"row"},prog,pv)),f("Start date","start","date"),f("Due date","due","date"),f("Live website URL","liveUrl","url"),f("Repository URL","repoUrl","url"),f("Private notes (only you can see these)","notes","textarea",{full:true})),
    h("fieldset",{},h("legend",{},"Show on the Landiqoo website"),h("label",{class:"row",style:"flex-direction:row;align-items:center"},show,"Show this project in “Our Work”"),
-    h("div",{class:"grid2",id:"pfs"},h("label",{},"Label",h("select",{id:"pf-tag"},["Client project","Concept","Project"].map(o=>h("option",{value:o,selected:o===p.portfolio.tag},o)))),pf("Category (e.g. Beauty parlor)","category"),pf("Short description","description","textarea"),pf("Note shown in the popup (e.g. “Independent concept, not affiliated with…”)","note","textarea"),pf("Website order (1 = first)","order","number")),
+    h("div",{class:"grid2",id:"pfs"},h("label",{},"Label",h("select",{id:"pf-tag"},["Client project","Concept","Project"].map(o=>h("option",{value:o,selected:o===p.portfolio.tag},o)))),pf("Category (e.g. Beauty parlor)","category"),pf("Short description","description","textarea"),pf("Note shown in the popup (e.g. “Independent concept, not affiliated with…”)","note","textarea"),pf("Website order (1 = first)","order","number"),imgBlock),
     h("p",{class:"note"},"Only these public fields are ever shown on the website. Notes, client details and dates stay private.")),err),
   h("div",{class:"df"},!isNew?h("button",{class:"btn danger",type:"button",onclick:async()=>{if(!confirm("Delete “"+p.name+"”? This also removes it from the website portfolio.")) return;try{await Store.deleteProject(p.id);d.close();await refresh();show2();toast("Project deleted")}catch(e){err.textContent=e.message}}},"Delete"):null,h("button",{class:"btn",type:"button","data-close":true},"Cancel"),h("button",{class:"btn pri",type:"submit"},"Save project")));
+ $("#f-liveUrl",form).addEventListener("change",e=>{const u=e.target.value.trim();if(okUrl(u)&&(!imgIn.value.trim()||imgAuto))grab()});
  form.addEventListener("submit",async e=>{e.preventDefault();err.textContent="";
   const g=k=>$("#f-"+k,form).value;if(!g("name").trim()){err.textContent="Enter a project name.";$("#f-name",form).focus();return}
   if(g("clientEmail")&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g("clientEmail"))){err.textContent="That client email does not look valid.";return}
   for(const k of["liveUrl","repoUrl"])if(g(k)&&!okUrl(g(k))){err.textContent="Links must start with http:// or https://";return}
   Object.assign(p,{name:g("name").trim(),type:g("type"),client:g("client").trim(),clientEmail:g("clientEmail").trim(),status:g("status"),progress:+prog.value,start:g("start"),due:g("due"),liveUrl:g("liveUrl").trim(),repoUrl:g("repoUrl").trim(),notes:g("notes")});
-  Object.assign(p.portfolio,{show:show.checked,tag:$("#pf-tag",form).value,category:$("#pf-category",form).value.trim(),description:$("#pf-description",form).value.trim(),note:$("#pf-note",form).value.trim(),order:+$("#pf-order",form).value||99});
+  Object.assign(p.portfolio,{show:show.checked,tag:$("#pf-tag",form).value,category:$("#pf-category",form).value.trim(),description:$("#pf-description",form).value.trim(),note:$("#pf-note",form).value.trim(),order:+$("#pf-order",form).value||99,imageUrl:imgIn.value.trim(),imageAuto:imgAuto});
+  if(imgIn.value.trim()&&!/^https:\/\//i.test(imgIn.value.trim())){err.textContent="The card image link must start with https://";return}
   if(p.portfolio.show&&!p.portfolio.description){err.textContent="Add a short description for the website, or untick “Show on website”.";return}
   const b=$("button[type=submit]",form);b.disabled=true;b.textContent="Saving…";
-  try{const s=await Store.saveProject(p);if(s.portfolio.show)await Store.publishPortfolio(s);else await Store.unpublishPortfolio(s.id);d.close();await refresh();show2();toast("Project saved")}
+  try{if(p.portfolio.show&&okUrl(p.liveUrl)&&!imgIn.value.trim()){await grab();p.portfolio.imageUrl=imgIn.value.trim();p.portfolio.imageAuto=imgAuto}
+   const s=await Store.saveProject(p);if(s.portfolio.show)await Store.publishPortfolio(s);else await Store.unpublishPortfolio(s.id);d.close();await refresh();show2();toast("Project saved")}
   catch(x){err.textContent="Could not save: "+x.message}b.disabled=false;b.textContent="Save project"});
  d.replaceChildren(form);d.showModal();$("#f-name",form).focus()}
 const show2=()=>show(view);
@@ -147,8 +174,12 @@ function renderSettings(){const r=$("#v-settings"),out=h("p",{class:"note",role:
    h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"btn",type:"button",onclick:async()=>{out.textContent="Testing…";try{out.textContent=(await Store.test()).message}catch(e){out.textContent="Problem: "+e.message}}},"Test connection")),out),
   h("div",{class:"panel"},h("h3",{},"Website portfolio sync"),h("p",{class:"muted"},"Re-publishes every project marked “Show on the Landiqoo website” and removes the others."),
    h("button",{class:"btn",type:"button",onclick:async e=>{const b=e.target;b.disabled=true;try{for(const p of projects){if(p.portfolio&&p.portfolio.show)await Store.publishPortfolio(p);else await Store.unpublishPortfolio(p.id)}toast("Portfolio synced")}catch(x){toast("Sync failed: "+x.message)}b.disabled=false}},"Sync portfolio now")),
+  h("div",{class:"panel"},h("h3",{},"Card images (Microlink)"),h("p",{class:"muted"},"When you add a live website link, the dashboard fetches a screenshot for the portfolio card using Microlink. Its free plan allows 25 requests a day with a free key (microlink.io). The key is stored only in this browser, never in your repository."),
+   h("div",{class:"row"},h("input",{type:"password",id:"mlk",placeholder:"Microlink API key (optional)","aria-label":"Microlink API key",value:mlKey(),autocomplete:"off",style:"max-width:340px"}),h("button",{class:"btn",type:"button",onclick:()=>{try{const v=$("#mlk").value.trim();v?localStorage.setItem("lq-mlkey",v):localStorage.removeItem("lq-mlkey");toast(v?"Key saved in this browser":"Key removed")}catch(e){toast("Could not save the key")}}},"Save key"))),
+  h("div",{class:"panel"},h("h3",{},"Publish without a database"),h("p",{class:"muted"},"Download your website portfolio as a file, then put it in the root of the website repository (next to index.html) and push. The website shows it automatically when no database is connected."),
+   h("button",{class:"btn",type:"button",onclick:()=>{const list=projects.filter(p=>p.portfolio&&p.portfolio.show).map(pubData).sort((x,y)=>(x.order||0)-(y.order||0));if(!list.length){toast("No projects are marked “Show on the Landiqoo website”");return}download("portfolio.json",JSON.stringify(list,null,2))}},"Export portfolio.json")),
   h("div",{class:"panel"},h("h3",{},"Backup"),h("p",{class:"muted"},"Download all projects as a file you can keep safe. Free hosting plans may not include automatic backups."),
-   h("div",{class:"row"},h("button",{class:"btn",type:"button",onclick:()=>{const a=h("a",{href:URL.createObjectURL(new Blob([JSON.stringify({exportedAt:new Date().toISOString(),projects},null,2)],{type:"application/json"})),download:"landiqoo-projects-"+new Date().toISOString().slice(0,10)+".json"});document.body.append(a);a.click();a.remove()}},"Export backup"),
+   h("div",{class:"row"},h("button",{class:"btn",type:"button",onclick:()=>{download("landiqoo-projects-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify({exportedAt:new Date().toISOString(),projects},null,2))}},"Export backup"),
     h("label",{class:"btn",style:"cursor:pointer"},"Import backup (adds projects)",h("input",{type:"file",accept:"application/json",hidden:true,onchange:async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.projects))throw new Error("This file has no projects list");await Store.importAll(j.projects);await refresh();toast("Imported "+j.projects.length+" project(s)");show2()}catch(x){toast("Import failed: "+x.message)}e.target.value=""}})))));
 }
 boot();
